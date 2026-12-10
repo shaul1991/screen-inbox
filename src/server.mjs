@@ -310,11 +310,13 @@ export function createServer({
         }
       }
 
-      // List reports
+      // List reports (supports ?status=, ?source_type=, ?category=, ?q=)
       if (req.method === "GET" && pathname === "/api/reports") {
         const status = parsedUrl.searchParams.get("status") || undefined;
         const sourceType = parsedUrl.searchParams.get("source_type") || undefined;
-        sendJson(res, 200, { reports: store.list({ status, sourceType }) });
+        const category = parsedUrl.searchParams.get("category") || undefined;
+        const q = parsedUrl.searchParams.get("q") || undefined;
+        sendJson(res, 200, { reports: store.list({ status, sourceType, category, q }) });
         return;
       }
 

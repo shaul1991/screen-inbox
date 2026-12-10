@@ -86,8 +86,9 @@ test("HTTP server end-to-end: submit report -> EmailSink outbox -> triage -> tok
     const patched = await patchRes.json();
     assert.equal(patched.report.triage_status, "accepted");
 
-    // 5. GET /api/reports?status=accepted returns the approved item
-    const listRes = await fetch(`${base}/api/reports?status=accepted`);
+    // 5. GET /api/reports?status=accepted&q=결제 returns the approved item from SQLite3
+    assert.ok(fs.existsSync(path.join(tmpDir, "screen-inbox.db")));
+    const listRes = await fetch(`${base}/api/reports?status=accepted&q=${encodeURIComponent("결제")}`);
     const listData = await listRes.json();
     assert.equal(listData.reports.length, 1);
     assert.equal(listData.reports[0].id, created.id);
