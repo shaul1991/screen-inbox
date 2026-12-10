@@ -14,12 +14,13 @@
         position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
         z-index: ${Z}; background: #0f172a; color: #fff; padding: 9px 16px;
         border-radius: 999px; font: 600 13px/1.4 -apple-system, sans-serif;
-        box-shadow: 0 10px 25px rgba(0,0,0,0.25); display: flex; gap: 12px; align-items: center;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.25); display: flex; gap: 10px; align-items: center;
       }
       .banner button {
         background: #334155; color: #fff; border: none; border-radius: 999px;
-        padding: 3px 10px; font-size: 12px; cursor: pointer;
+        padding: 4px 10px; font-size: 12px; cursor: pointer; font-weight: 600;
       }
+      .banner button.inbox-btn { background: #059669; }
       .highlight {
         position: fixed; z-index: ${Z - 1}; pointer-events: none;
         border: 2px solid #059669; background: rgba(16, 185, 129, 0.14);
@@ -43,6 +44,8 @@
         border-radius: 7px; font: 13px/1.4 -apple-system, sans-serif;
       }
       textarea { min-height: 74px; resize: vertical; }
+      .check-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: #475569; }
+      .check-row input { width: auto; }
       .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
       .btn { padding: 8px 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; font-weight: 600; }
       .btn-primary { background: #059669; color: #fff; border-color: #059669; }
@@ -51,6 +54,7 @@
     </style>
     <div class="banner" id="banner">
       <span>screen-inbox · 건의할 UI 요소를 클릭하세요 (ESC 취소)</span>
+      <button class="inbox-btn" id="open-inbox-btn">수신함 열기</button>
       <button id="cancel-btn">취소</button>
     </div>
     <div class="highlight" id="highlight"></div>
@@ -59,6 +63,7 @@
   const banner = shadow.getElementById("banner");
   const highlight = shadow.getElementById("highlight");
   const cancelBtn = shadow.getElementById("cancel-btn");
+  const openInboxBtn = shadow.getElementById("open-inbox-btn");
 
   function cleanup() {
     window.removeEventListener("mousemove", onMove, true);
@@ -119,7 +124,6 @@
         ctx.lineWidth = Math.max(3, 3 * dpr);
         ctx.strokeRect(x, y, w, h);
 
-        // Draw numbered pin #1
         const pr = 14 * dpr;
         const px = Math.max(pr, x);
         const py = Math.max(pr, y);
@@ -133,7 +137,6 @@
         ctx.textBaseline = "middle";
         ctx.fillText("1", px, py);
 
-        // Cropped element canvas with padding
         const pad = 24 * dpr;
         const cx = Math.max(0, x - pad);
         const cy = Math.max(0, y - pad);
@@ -166,7 +169,6 @@
     const cs = window.getComputedStyle(el);
     const styleHint = { color: cs.color, backgroundColor: cs.backgroundColor, fontSize: cs.fontSize };
 
-    // Stop picking and hide UI before screenshot
     window.removeEventListener("mousemove", onMove, true);
     window.removeEventListener("click", onClick, true);
     banner.style.display = "none";
@@ -190,12 +192,12 @@
     backdrop.className = "modal-backdrop";
     backdrop.innerHTML = `
       <div class="modal">
-        <h2><span>UI/UX 건의 · 버그 제보</span><span style="font-size:11px;color:#059669;">Email-First</span></h2>
+        <h2><span>UI/UX 건의 · 버그 제보</span><span style="font-size:11px;color:#059669;">브라우저 저장</span></h2>
         <img class="preview" src="${ctx.annotated}" alt="Annotated preview">
         <div class="row">
           <div>
             <label>제보자 이름</label>
-            <input id="si-name" placeholder="예: 기획팀 김지훈" value="내부 제보자">
+            <input id="si-name" placeholder="예: 기획팀 홍길동" value="내부 제보자">
           </div>
           <div>
             <label>역할</label>
@@ -237,10 +239,14 @@
           <label>상세 건의 내용</label>
           <textarea id="si-desc" placeholder="어떻게 바뀌면 좋을지 또는 어떤 문제가 있는지 적어주세요."></textarea>
         </div>
+        <label class="check-row">
+          <input type="checkbox" id="si-sync" checked>
+          <span>로컬 서버(127.0.0.1:4780)가 켜져 있으면 이메일/수신함에도 동시 동기화</span>
+        </label>
         <div id="si-status" class="status"></div>
         <div class="actions">
           <button class="btn" id="si-close">닫기</button>
-          <button class="btn btn-primary" id="si-send">이메일로 건의 보내기</button>
+          <button class="btn btn-primary" id="si-send">브라우저에 저장하기</button>
         </div>
       </div>
     `;
@@ -258,7 +264,7 @@
       }
       const btn = backdrop.querySelector("#si-send");
       btn.disabled = true;
-      btn.textContent = "전송 중...";
+      btn.textContent = "저장 중...";
 
       const payload = {
         schema_version: "1.0",
@@ -281,7 +287,6 @@
         screenshots: {
           annotated: ctx.annotated,
           cropped: ctx.cropped,
-          raw: ctx.raw,
           annotations: [
             {
               index: 1,
@@ -306,21 +311,31 @@
         },
       };
 
-      chrome.runtime.sendMessage({ type: "SCREEN_INBOX_SUBMIT", payload }, (res) => {
+      const trySync = backdrop.querySelector("#si-sync").checked;
+      chrome.runtime.sendMessage({ type: "SCREEN_INBOX_SAVE", payload, trySync }, (res) => {
         if (res && res.ok) {
           statusEl.className = "status";
-          statusEl.innerHTML = `전송 완료! <a href="${res.data.preview_url}" target="_blank" style="color:#059669;font-weight:700;">이메일 미리보기 열기</a> · <a href="${res.data.inbox_url}" target="_blank" style="color:#059669;">수신함 열기</a>`;
-          btn.textContent = "전송 완료";
+          const syncNote = res.sync_status === "synced" ? " (+ 로컬 서버 동기화됨)" : " (브라우저 로컬 저장)";
+          statusEl.innerHTML = `저장 완료${syncNote}! <button id="si-open-inbox" style="margin-left:6px;padding:3px 8px;border-radius:6px;border:1px solid #059669;background:#ecfdf5;color:#047857;cursor:pointer;font-weight:700;">내장 수신함 열기</button>`;
+          statusEl.querySelector("#si-open-inbox").addEventListener("click", () => {
+            chrome.runtime.sendMessage({ type: "SCREEN_INBOX_OPEN_INBOX" });
+            cleanup();
+          });
+          btn.textContent = "저장 완료";
         } else {
           statusEl.className = "status err";
-          statusEl.textContent = "전송 실패 (localhost:4780 서버가 켜져 있는지 확인하세요): " + (res?.error || JSON.stringify(res?.data));
+          statusEl.textContent = "저장 실패: " + (res?.error || "unknown");
           btn.disabled = false;
-          btn.textContent = "다시 보내기";
+          btn.textContent = "다시 저장하기";
         }
       });
     });
   }
 
+  openInboxBtn.addEventListener("click", () => {
+    chrome.runtime.sendMessage({ type: "SCREEN_INBOX_OPEN_INBOX" });
+    cleanup();
+  });
   cancelBtn.addEventListener("click", cleanup);
   window.addEventListener("mousemove", onMove, true);
   window.addEventListener("click", onClick, true);

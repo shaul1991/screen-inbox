@@ -6,25 +6,24 @@
 
 ---
 
-## Localhost Quick Start (Zero Dependencies, Node.js 20+)
+## Quick Start — Browser-First (Zero Server, Zero Email Setup)
 
-### 1. Start the Local Intake Server & Inbox UI
+### 1. Load the Chrome Extension (`extension/`)
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Click **Load unpacked** and select this repository's `extension/` directory.
+3. Visit **any website or `localhost` page**, click the `screen-inbox` icon, click any UI element, write your suggestion, and click **"브라우저에 저장하기"**.
+4. Open the **built-in Browser Inbox (`inbox.html`)** directly from the banner or toast — triage (`승인/보류/거절`), download `.eml` / `report.json`, or copy the AI-ready prompt for `claude` / `codex` / `agy` **without running any server or email integration**.
+
+### 2. Optional: Local Intake Server & Email Sink (`localhost:4780`)
 ```bash
 npm start
 ```
-- **Local Inbox & Triage UI:** `http://127.0.0.1:4780/`
-- **Interactive Demo Page:** `http://127.0.0.1:4780/demo`
-- By default, `EmailSink` saves an inline HTML preview (`email-preview.html`), `.eml`, annotated/cropped PNGs, and `report.json` in `./outbox/<id>/` with **zero setup**.
-- To send real emails via Resend (no extra npm packages):
+- **Local Inbox & Triage UI:** `http://127.0.0.1:4780/` · **Demo Page:** `http://127.0.0.1:4780/demo`
+- When running, the extension can also auto-sync reports into `./outbox/<id>/` (`email-preview.html`, `email.eml`, PNGs, `report.json`).
+- To send real emails via Resend (zero extra npm packages):
   ```bash
   RESEND_API_KEY=re_... SCREEN_INBOX_FROM="inbox@yourdomain.com" SCREEN_INBOX_TO="ux@yourdomain.com" npm start
   ```
-
-### 2. Load the Chrome Extension (`extension/`)
-1. Open `chrome://extensions` and enable **Developer mode**.
-2. Click **Load unpacked** and select this repository's `extension/` directory.
-3. Visit `http://127.0.0.1:4780/demo` (or any local/staging page), click the `screen-inbox` extension icon, click any UI element, write a short note, and submit.
-4. Review & approve reports in `http://127.0.0.1:4780/`, then copy the AI-ready prompt (with `report.json` + screenshot path) for `claude`, `codex`, or `agy`.
 
 ### 3. Internal AI Reporter CLI & MCP
 ```bash

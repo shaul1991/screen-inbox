@@ -6,9 +6,19 @@ chrome.action.onClicked.addListener(async (tab) => {
       files: ["content.js"],
     });
   } catch (err) {
-    console.error("[screen-inbox] failed to inject picker:", err);
+    // On chrome:// or restricted pages, open the built-in Inbox instead
+    chrome.tabs.create({ url: chrome.runtime.getURL("inbox.html") });
   }
 });
+
+async function getStoredReports() {
+  const { reports = [] } = await chrome.storage.local.get("reports");
+  return Array.isArray(reports) ? reports : [];
+}
+
+async function saveStoredReports(reports) {
+  await chrome.storage.local.set({ reports });
+}
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "SCREEN_INBOX_CAPTURE") {
@@ -22,20 +32,64 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  if (msg?.type === "SCREEN_INBOX_SUBMIT") {
-    const endpoint = msg.endpoint || "http://127.0.0.1:4780/api/reports";
-    const headers = { "Content-Type": "application/json" };
-    if (msg.token) headers["X-Screen-Inbox-Token"] = msg.token;
-    fetch(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(msg.payload),
-    })
-      .then(async (r) => {
-        const data = await r.json().catch(() => ({}));
-        sendResponse({ ok: r.ok, status: r.status, data });
-      })
-      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+  if (msg?.type === "SCREEN_INBOX_SAVE") {
+    (async () => {
+      try {
+        const now = new Date().toISOString();
+        const id = msg.payload?.id || `fb_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const record = {
+          ...msg.payload,
+          schema_version: "1.0",
+          id,
+          created_at: msg.payload?.created_at || now,
+          triage_status: "pending",
+          triage_note: "",
+          sync_status: "local_only",
+        };
+
+        const reports = await getStoredReports();
+        reports.unshift(record);
+        await saveStoredReports(reports);
+
+        // Optional sync to local server / email sink only if enabled
+        let syncResult = null;
+        if (msg.trySync) {
+          const endpoint = msg.endpoint || "http://127.0.0.1:4780/api/reports";
+          try {
+            const headers = { "Content-Type": "application/json" };
+            if (msg.token) headers["X-Screen-Inbox-Token"] = msg.token;
+            const r = await fetch(endpoint, {
+              method: "POST",
+              headers,
+              body: JSON.stringify(record),
+            });
+            if (r.ok) {
+              syncResult = await r.json().catch(() => ({ ok: true }));
+              record.sync_status = "synced";
+              await saveStoredReports(reports);
+            }
+          } catch {
+            // Local server not running — browser storage already succeeded!
+          }
+        }
+
+        sendResponse({
+          ok: true,
+          id,
+          sync_status: record.sync_status,
+          syncResult,
+          inbox_url: chrome.runtime.getURL("inbox.html"),
+        });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg?.type === "SCREEN_INBOX_OPEN_INBOX") {
+    chrome.tabs.create({ url: chrome.runtime.getURL("inbox.html") });
+    sendResponse({ ok: true });
     return true;
   }
 });
