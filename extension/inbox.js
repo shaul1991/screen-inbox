@@ -1,5 +1,88 @@
 let currentFilter = "all";
 
+const DEFAULT_BODY_TEMPLATE = JSON.stringify(
+  {
+    title: "[UI/UX] {{feedback.title}}",
+    description: "{{feedback.description}}\n\nURL: {{target.url}}\nSelector: {{technical_context.dom_selector}}",
+  },
+  null,
+  2
+);
+
+async function getTaskApiConfig() {
+  const { taskApiConfig = null } = await chrome.storage.local.get("taskApiConfig");
+  return (
+    taskApiConfig || {
+      url: "",
+      method: "POST",
+      authType: "bearer",
+      authHeader: "X-API-Key",
+      token: "",
+      bodyTemplate: DEFAULT_BODY_TEMPLATE,
+      autoOnAccept: false,
+    }
+  );
+}
+
+async function saveTaskApiConfig(cfg) {
+  await chrome.storage.local.set({ taskApiConfig: cfg });
+}
+
+function readApiForm() {
+  return {
+    url: document.getElementById("api-url").value.trim(),
+    method: document.getElementById("api-method").value,
+    authType: document.getElementById("api-auth-type").value,
+    authHeader: document.getElementById("api-auth-header").value.trim() || "X-API-Key",
+    token: document.getElementById("api-token").value.trim(),
+    bodyTemplate: document.getElementById("api-body").value.trim() || DEFAULT_BODY_TEMPLATE,
+    autoOnAccept: document.getElementById("api-auto-accept").checked,
+  };
+}
+
+function setApiStatus(text, isErr = false) {
+  const el = document.getElementById("api-status");
+  el.textContent = text;
+  el.className = isErr ? "status-msg err" : "status-msg";
+}
+
+async function ensureHostPermission(urlStr) {
+  let originPattern;
+  try {
+    const u = new URL(urlStr);
+    originPattern = `${u.origin}/*`;
+  } catch {
+    throw new Error("올바른 http(s) URL을 입력하세요.");
+  }
+  const has = await chrome.permissions.contains({ origins: [originPattern] });
+  if (has) return true;
+  const granted = await chrome.permissions.request({ origins: [originPattern] });
+  if (!granted) throw new Error(`호스트 권한(${originPattern})이 거부되었습니다.`);
+  return true;
+}
+
+async function dispatchTaskForReport(reportId) {
+  const cfg = await getTaskApiConfig();
+  if (!cfg.url) {
+    document.getElementById("api-panel").classList.add("open");
+    setApiStatus("먼저 Task API URL과 토큰을 설정해 주세요.", true);
+    return;
+  }
+  try {
+    await ensureHostPermission(cfg.url);
+  } catch (err) {
+    alert(err.message);
+    return;
+  }
+  const res = await chrome.runtime.sendMessage({ type: "SCREEN_INBOX_DISPATCH_TASK", reportId });
+  await render();
+  if (res?.ok) {
+    alert(`Task 생성 완료! (HTTP ${res.status})`);
+  } else {
+    alert(`Task 생성 실패: ${res?.error || "알 수 없는 오류"}`);
+  }
+}
+
 async function getReports() {
   const { reports = [] } = await chrome.storage.local.get("reports");
   return Array.isArray(reports) ? reports : [];
@@ -72,7 +155,14 @@ async function updateTriage(id, status) {
   item.triage_status = status;
   item.triage_updated_at = new Date().toISOString();
   await setReports(reports);
-  render();
+  await render();
+
+  if (status === "accepted" && !item.task_dispatch?.ok) {
+    const cfg = await getTaskApiConfig();
+    if (cfg.autoOnAccept && cfg.url) {
+      await dispatchTaskForReport(id);
+    }
+  }
 }
 
 async function deleteReport(id) {
@@ -105,12 +195,14 @@ async function render() {
           <span class="b ${r.sync_status === "synced" ? "b-synced" : "b-local"}">${r.sync_status === "synced" ? "로컬+서버" : "브라우저 저장"}</span>
           <span class="b b-${r.triage_status}">${r.triage_status}</span>
           <span class="b b-hold">${r.feedback.category}</span>
+          ${r.task_dispatch ? `<span class="b ${r.task_dispatch.ok ? "b-task-ok" : "b-task-err"}" title="${(r.task_dispatch.error || "").replace(/"/g, "&quot;")}">${r.task_dispatch.ok ? `Task 생성됨 (${r.task_dispatch.status})` : `Task 실패 (${r.task_dispatch.status || "ERR"})`}</span>` : ""}
         </div>
         <h2 class="title"></h2>
         <p class="desc"></p>
         <div class="meta"></div>
         <div class="actions">
           <button class="ok" data-act="accept">승인</button>
+          <button class="task" data-act="task">${r.task_dispatch?.ok ? "Task 재전송" : "Task 생성"}</button>
           <button data-act="hold">보류</button>
           <button class="no" data-act="reject">거절</button>
           <button data-act="eml">.eml 저장</button>
@@ -128,6 +220,7 @@ async function render() {
       if (win) win.document.write(`<img src="${r.screenshots.annotated}" style="max-width:100%">`);
     });
     card.querySelector('[data-act="accept"]').addEventListener("click", () => updateTriage(r.id, "accepted"));
+    card.querySelector('[data-act="task"]').addEventListener("click", () => dispatchTaskForReport(r.id));
     card.querySelector('[data-act="hold"]').addEventListener("click", () => updateTriage(r.id, "hold"));
     card.querySelector('[data-act="reject"]').addEventListener("click", () => updateTriage(r.id, "rejected"));
     card.querySelector('[data-act="eml"]').addEventListener("click", () => downloadFile(`${r.id}.eml`, buildEml(r), "message/rfc822"));
@@ -153,4 +246,88 @@ document.getElementById("export-all-btn").addEventListener("click", async () => 
   downloadFile(`screen-inbox-export-${Date.now()}.json`, JSON.stringify(reports, null, 2), "application/json");
 });
 
-render();
+const apiPanel = document.getElementById("api-panel");
+const authTypeSel = document.getElementById("api-auth-type");
+const authHeaderWrap = document.getElementById("api-header-wrap");
+
+function syncAuthHeaderVisibility() {
+  authHeaderWrap.style.display = authTypeSel.value === "header" ? "flex" : "none";
+}
+
+authTypeSel.addEventListener("change", syncAuthHeaderVisibility);
+
+document.getElementById("toggle-api-btn").addEventListener("click", () => {
+  apiPanel.classList.toggle("open");
+});
+
+document.getElementById("save-api-btn").addEventListener("click", async () => {
+  const cfg = readApiForm();
+  try {
+    JSON.parse(cfg.bodyTemplate);
+  } catch (err) {
+    setApiStatus(`JSON 템플릿 문법 오류: ${err.message}`, true);
+    return;
+  }
+  if (cfg.url) {
+    try {
+      await ensureHostPermission(cfg.url);
+    } catch (err) {
+      setApiStatus(err.message, true);
+      return;
+    }
+  }
+  await saveTaskApiConfig(cfg);
+  setApiStatus("설정을 저장했습니다. (브라우저 로컬 전용)");
+});
+
+document.getElementById("test-api-btn").addEventListener("click", async () => {
+  const cfg = readApiForm();
+  if (!cfg.url) {
+    setApiStatus("API Endpoint URL을 입력하세요.", true);
+    return;
+  }
+  try {
+    JSON.parse(cfg.bodyTemplate);
+    await ensureHostPermission(cfg.url);
+  } catch (err) {
+    setApiStatus(err.message, true);
+    return;
+  }
+  setApiStatus("테스트 요청 전송 중...");
+  const sampleRecord = {
+    id: `fb_test_${Date.now()}`,
+    created_at: new Date().toISOString(),
+    source: { type: "internal_human", reporter_name: "screen-inbox test", reporter_role: "dev" },
+    target: { url: "https://example.com/demo" },
+    feedback: {
+      category: "ui_ux",
+      severity: "low",
+      title: "[테스트] screen-inbox Task API 연결 확인",
+      description: "크롬 익스텐션 Task API 연동 테스트 요청입니다.",
+    },
+    technical_context: { dom_selector: "#test-button", element_text: "테스트" },
+  };
+  const res = await chrome.runtime.sendMessage({
+    type: "SCREEN_INBOX_DISPATCH_TASK",
+    record: sampleRecord,
+    overrideConfig: cfg,
+  });
+  if (res?.ok) {
+    setApiStatus(`연결 성공! (HTTP ${res.status})`);
+  } else {
+    setApiStatus(`연결 실패: ${res?.error || "알 수 없는 오류"}`, true);
+  }
+});
+
+(async () => {
+  const cfg = await getTaskApiConfig();
+  document.getElementById("api-url").value = cfg.url || "";
+  document.getElementById("api-method").value = cfg.method || "POST";
+  document.getElementById("api-auth-type").value = cfg.authType || "bearer";
+  document.getElementById("api-auth-header").value = cfg.authHeader || "X-API-Key";
+  document.getElementById("api-token").value = cfg.token || "";
+  document.getElementById("api-body").value = cfg.bodyTemplate || DEFAULT_BODY_TEMPLATE;
+  document.getElementById("api-auto-accept").checked = Boolean(cfg.autoOnAccept);
+  syncAuthHeaderVisibility();
+  render();
+})();

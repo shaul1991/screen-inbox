@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { validateReport } from "../src/validator.mjs";
 import { createServer } from "../src/server.mjs";
 import { EmailSink } from "../src/sinks/email-sink.mjs";
+import { renderJsonTemplate } from "../src/template.mjs";
 
 // 1x1 transparent PNG
 const TINY_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
@@ -255,4 +256,31 @@ test("EmailSink dispatches via SMTP protocol (AUTH LOGIN + MAIL FROM + RCPT TO +
     mockSmtp.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("renderJsonTemplate interpolates nested dot-path fields for custom Task API payloads", () => {
+  const tpl = JSON.stringify({
+    title: "[UI/UX] {{feedback.title}}",
+    productId: 42,
+    meta: {
+      url: "{{target.url}}",
+      reporter: "{{source.reporter_name}}",
+      selector: "{{technical_context.dom_selector}}",
+      missing: "{{nonexistent.field}}",
+    },
+    tags: ["{{feedback.category}}", "screen-inbox"],
+  });
+  const out = renderJsonTemplate(tpl, {
+    feedback: { title: "버튼 정렬 오류", category: "ui_ux" },
+    target: { url: "https://example.com/pay" },
+    source: { reporter_name: "PM" },
+    technical_context: { dom_selector: "#pay-btn" },
+  });
+  assert.equal(out.title, "[UI/UX] 버튼 정렬 오류");
+  assert.equal(out.productId, 42);
+  assert.equal(out.meta.url, "https://example.com/pay");
+  assert.equal(out.meta.reporter, "PM");
+  assert.equal(out.meta.selector, "#pay-btn");
+  assert.equal(out.meta.missing, "");
+  assert.deepEqual(out.tags, ["ui_ux", "screen-inbox"]);
 });

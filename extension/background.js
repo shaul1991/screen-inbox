@@ -20,6 +20,80 @@ async function saveStoredReports(reports) {
   await chrome.storage.local.set({ reports });
 }
 
+async function getTaskApiConfig() {
+  const { taskApiConfig = null } = await chrome.storage.local.get("taskApiConfig");
+  return taskApiConfig;
+}
+
+function getByPath(obj, dotPath) {
+  return String(dotPath)
+    .split(".")
+    .reduce((acc, key) => (acc && typeof acc === "object" ? acc[key] : undefined), obj);
+}
+
+function renderTemplateValue(value, record) {
+  if (typeof value === "string") {
+    return value.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (_, key) => {
+      const v = getByPath(record, key);
+      return v === undefined || v === null ? "" : String(v);
+    });
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => renderTemplateValue(item, record));
+  }
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = renderTemplateValue(v, record);
+    }
+    return out;
+  }
+  return value;
+}
+
+async function dispatchTaskApi(record, overrideConfig = null) {
+  const cfg = overrideConfig || (await getTaskApiConfig());
+  if (!cfg || !cfg.url) {
+    return { ok: false, error: "Task API URL이 설정되지 않았습니다." };
+  }
+
+  let bodyObj;
+  try {
+    const parsed = JSON.parse(cfg.bodyTemplate || "{}");
+    bodyObj = renderTemplateValue(parsed, record);
+  } catch (err) {
+    return { ok: false, error: `JSON Body 템플릿 파싱 오류: ${err.message}` };
+  }
+
+  const headers = { "Content-Type": "application/json" };
+  if (cfg.authType === "bearer" && cfg.token) {
+    headers["Authorization"] = `Bearer ${cfg.token}`;
+  } else if (cfg.authType === "header" && cfg.authHeader && cfg.token) {
+    headers[cfg.authHeader.trim()] = cfg.token;
+  }
+
+  const res = await fetch(cfg.url, {
+    method: cfg.method || "POST",
+    headers,
+    body: JSON.stringify(bodyObj),
+  });
+  const text = await res.text().catch(() => "");
+  let parsedRes = null;
+  try {
+    parsedRes = text ? JSON.parse(text) : null;
+  } catch {
+    parsedRes = text.slice(0, 300);
+  }
+
+  return {
+    ok: res.ok,
+    status: res.status,
+    dispatched_at: new Date().toISOString(),
+    response: parsedRes,
+    error: res.ok ? null : `HTTP ${res.status}: ${typeof parsedRes === "string" ? parsedRes : JSON.stringify(parsedRes).slice(0, 240)}`,
+  };
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "SCREEN_INBOX_CAPTURE") {
     chrome.tabs.captureVisibleTab(sender.tab?.windowId, { format: "png" }, (dataUrl) => {
@@ -80,6 +154,31 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           syncResult,
           inbox_url: chrome.runtime.getURL("inbox.html"),
         });
+      } catch (err) {
+        sendResponse({ ok: false, error: String(err) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg?.type === "SCREEN_INBOX_DISPATCH_TASK") {
+    (async () => {
+      try {
+        const reports = await getStoredReports();
+        const record = msg.record || reports.find((r) => r.id === msg.reportId);
+        if (!record) {
+          sendResponse({ ok: false, error: "대상 리포트를 찾을 수 없습니다." });
+          return;
+        }
+        const result = await dispatchTaskApi(record, msg.overrideConfig || null);
+        if (msg.reportId) {
+          const stored = reports.find((r) => r.id === msg.reportId);
+          if (stored) {
+            stored.task_dispatch = result;
+            await saveStoredReports(reports);
+          }
+        }
+        sendResponse(result);
       } catch (err) {
         sendResponse({ ok: false, error: String(err) });
       }

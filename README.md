@@ -12,7 +12,7 @@
 1. Open `chrome://extensions` and enable **Developer mode**.
 2. Click **Load unpacked** and select this repository's `extension/` directory.
 3. Visit **any website or `localhost` page**, click the `screen-inbox` icon, click any UI element, write your suggestion, and click **"브라우저에 저장하기"**.
-4. Open the **built-in Browser Inbox (`inbox.html`)** directly from the banner or toast — triage (`승인/보류/거절`), download `.eml` / `report.json`, or copy the AI-ready prompt for `claude` / `codex` / `agy` **without running any server or email integration**.
+4. Open the **built-in Browser Inbox (`inbox.html`)** directly from the banner or toast — triage (`승인/보류/거절`), download `.eml` / `report.json`, copy the AI-ready prompt for `claude` / `codex` / `agy`, or configure a **Custom Task API / Webhook** (URL + Bearer/Header token stored locally in `chrome.storage.local` + JSON body template + optional auto-dispatch on Accept) **without running any server**.
 
 ### 2. Optional: Local Intake Server & Email Sink (`localhost:4780`)
 ```bash

@@ -1,12 +1,16 @@
 {
   "manifest_version": 3,
   "name": "screen-inbox — Screenshot UI/UX Feedback",
-  "version": "0.2.0",
-  "description": "Click any element to capture an annotated screenshot and save UI/UX feedback directly in your browser — with optional Email/local server sync.",
+  "version": "0.3.0",
+  "description": "Click any element to capture an annotated screenshot and save UI/UX feedback directly in your browser — with optional Email, local server, and custom Task API sync.",
   "permissions": ["activeTab", "scripting", "storage", "unlimitedStorage"],
   "host_permissions": [
     "http://127.0.0.1:4780/*",
     "http://localhost:4780/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
   ],
   "action": {
     "default_title": "screen-inbox: 요소 선택해 UI/UX 건의하기"
