@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { sendSmtpMail } from "./smtp-client.mjs";
 
 function esc(s) {
   return String(s ?? "")
@@ -126,9 +127,22 @@ export function buildEml({ from, to, subject, html }) {
 export class EmailSink {
   constructor(options = {}) {
     this.kind = "email";
-    this.from = options.from || process.env.SCREEN_INBOX_FROM || "screen-inbox@localhost";
-    this.defaultTo = options.to || (process.env.SCREEN_INBOX_TO ? process.env.SCREEN_INBOX_TO.split(",") : ["inbox@localhost"]);
+    this.smtpHost = options.smtpHost ?? process.env.SMTP_HOST ?? "";
+    this.smtpPort = Number(options.smtpPort ?? process.env.SMTP_PORT ?? 465);
+    this.smtpSecure = options.smtpSecure ?? (this.smtpPort === 465);
+    this.smtpUser = options.smtpUser ?? process.env.SMTP_USER ?? "";
+    this.smtpPass = options.smtpPass ?? process.env.SMTP_PASS ?? "";
+    this.from = options.from || process.env.SCREEN_INBOX_FROM || this.smtpUser || "screen-inbox@localhost";
+    this.defaultTo =
+      options.to ||
+      (process.env.SCREEN_INBOX_TO ? process.env.SCREEN_INBOX_TO.split(",").map((s) => s.trim()).filter(Boolean) : [this.smtpUser || "inbox@localhost"]);
     this.resendApiKey = options.resendApiKey ?? process.env.RESEND_API_KEY ?? "";
+  }
+
+  get activeMode() {
+    if (this.smtpHost && this.smtpUser && this.smtpPass) return "smtp";
+    if (this.resendApiKey) return "resend";
+    return "local-outbox";
   }
 
   async send(record, siteConfig = {}) {
@@ -138,11 +152,26 @@ export class EmailSink {
     const subject = `[UI/UX 건의][${tag}][${siteLabel}] ${record.feedback.title}`;
 
     const html = renderEmailHtml(record, { embedImages: true });
+    const eml = buildEml({ from: this.from, to, subject, html });
     const previewHtmlPath = path.join(record.dir, "email-preview.html");
     const emlPath = path.join(record.dir, "email.eml");
 
     fs.writeFileSync(previewHtmlPath, html, "utf8");
-    fs.writeFileSync(emlPath, buildEml({ from: this.from, to, subject, html }), "utf8");
+    fs.writeFileSync(emlPath, eml, "utf8");
+
+    if (this.smtpHost && this.smtpUser && this.smtpPass) {
+      const smtpRes = await sendSmtpMail({
+        host: this.smtpHost,
+        port: this.smtpPort,
+        secure: this.smtpSecure,
+        user: this.smtpUser,
+        pass: this.smtpPass,
+        from: this.from,
+        to,
+        rawMessage: eml,
+      });
+      return { ok: true, mode: "smtp", host: this.smtpHost, to, subject, response: smtpRes.response, previewHtmlPath, emlPath };
+    }
 
     if (this.resendApiKey) {
       const attachments = [];

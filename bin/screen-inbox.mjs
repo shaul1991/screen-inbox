@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 import path from "node:path";
 import crypto from "node:crypto";
+import { loadDotEnv } from "../src/env.mjs";
 import { createServer } from "../src/server.mjs";
 import { startMcpServer } from "../src/mcp.mjs";
 import { validateReport } from "../src/validator.mjs";
 import { LocalReportStore } from "../src/store.mjs";
 import { EmailSink } from "../src/sinks/email-sink.mjs";
+
+loadDotEnv();
 
 const args = process.argv.slice(2);
 const cmd = args[0] || "serve";
@@ -19,12 +22,13 @@ function getFlag(name, fallback = "") {
 if (cmd === "serve") {
   const port = Number(getFlag("--port", process.env.PORT || "4780"));
   const outboxDir = path.resolve(getFlag("--outbox", process.env.SCREEN_INBOX_OUTBOX || "./outbox"));
-  const { server } = createServer({ host: "127.0.0.1", port, outboxDir });
+  const { server, emailSink } = createServer({ host: "127.0.0.1", port, outboxDir });
   server.listen(port, "127.0.0.1", () => {
     console.log(`screen-inbox running at http://127.0.0.1:${port}`);
-    console.log(`  Inbox UI : http://127.0.0.1:${port}/`);
-    console.log(`  Demo Page: http://127.0.0.1:${port}/demo`);
-    console.log(`  Outbox   : ${outboxDir}`);
+    console.log(`  Inbox UI  : http://127.0.0.1:${port}/`);
+    console.log(`  Demo Page : http://127.0.0.1:${port}/demo`);
+    console.log(`  Email Mode: ${emailSink.activeMode}`);
+    console.log(`  Outbox    : ${outboxDir}`);
   });
 } else if (cmd === "mcp") {
   const outboxDir = path.resolve(getFlag("--outbox", process.env.SCREEN_INBOX_OUTBOX || "./outbox"));

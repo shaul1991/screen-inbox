@@ -1,11 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { validateReport } from "../src/validator.mjs";
 import { createServer } from "../src/server.mjs";
+import { EmailSink } from "../src/sinks/email-sink.mjs";
 
 // 1x1 transparent PNG
 const TINY_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
@@ -148,4 +150,101 @@ test("MCP stdio server handles initialize, tools/list, submit_report, and get_ac
   assert.equal(submitted.ok, true);
   const accepted = JSON.parse(byId[4].result.content[0].text);
   assert.equal(accepted.count, 0); // Pending until human approves!
+});
+
+test("EmailSink dispatches via SMTP protocol (AUTH LOGIN + MAIL FROM + RCPT TO + DATA)", async () => {
+  const received = { commands: [], authUser: null, authPass: null, data: "" };
+  const mockSmtp = net.createServer((socket) => {
+    let stage = "cmd";
+    let buf = "";
+    socket.write("220 mock-smtp.local ESMTP ready\r\n");
+
+    socket.on("data", (chunk) => {
+      buf += chunk.toString("utf8");
+      if (stage === "data") {
+        const endIdx = buf.indexOf("\r\n.\r\n");
+        if (endIdx !== -1) {
+          received.data = buf.slice(0, endIdx);
+          buf = buf.slice(endIdx + 5);
+          stage = "cmd";
+          socket.write("250 2.0.0 OK queued\r\n");
+        }
+        return;
+      }
+
+      while (buf.includes("\r\n")) {
+        const idx = buf.indexOf("\r\n");
+        const line = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+
+        if (stage === "auth_user") {
+          received.authUser = Buffer.from(line, "base64").toString("utf8");
+          stage = "auth_pass";
+          socket.write("334 UGFzc3dvcmQ6\r\n");
+        } else if (stage === "auth_pass") {
+          received.authPass = Buffer.from(line, "base64").toString("utf8");
+          stage = "cmd";
+          socket.write("235 2.7.0 Authentication successful\r\n");
+        } else if (line.startsWith("EHLO")) {
+          received.commands.push(line);
+          socket.write("250-mock-smtp.local\r\n250 AUTH LOGIN\r\n");
+        } else if (line === "AUTH LOGIN") {
+          received.commands.push(line);
+          stage = "auth_user";
+          socket.write("334 VXNlcm5hbWU6\r\n");
+        } else if (line.startsWith("MAIL FROM:") || line.startsWith("RCPT TO:")) {
+          received.commands.push(line);
+          socket.write("250 OK\r\n");
+        } else if (line === "DATA") {
+          received.commands.push(line);
+          stage = "data";
+          socket.write("354 End data with <CR><LF>.<CR><LF>\r\n");
+        } else if (line === "QUIT") {
+          received.commands.push(line);
+          socket.write("221 Bye\r\n");
+          socket.end();
+        }
+      }
+    });
+  });
+
+  await new Promise((r) => mockSmtp.listen(0, "127.0.0.1", r));
+  const { port } = mockSmtp.address();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "screen-inbox-smtp-"));
+
+  try {
+    const sink = new EmailSink({
+      smtpHost: "127.0.0.1",
+      smtpPort: port,
+      smtpSecure: false,
+      smtpUser: "sender@gmail.com",
+      smtpPass: "app-pass-1234",
+      from: "Screen Inbox <sender@gmail.com>",
+      to: ["receiver@example.com"],
+    });
+    assert.equal(sink.activeMode, "smtp");
+
+    const res = await sink.send({
+      id: "fb_smtp_1",
+      dir: tmpDir,
+      created_at: "2026-12-10T03:00:00Z",
+      source: { type: "internal_human", reporter_name: "PM", reporter_role: "pm" },
+      target: { url: "https://example.com/checkout" },
+      screenshots: { annotated: TINY_PNG },
+      feedback: { category: "ui_ux", severity: "high", title: "Gmail SMTP 테스트", description: "정상 발송 확인" },
+      technical_context: { dom_selector: "#pay-btn" },
+    });
+
+    assert.equal(res.ok, true);
+    assert.equal(res.mode, "smtp");
+    assert.equal(received.authUser, "sender@gmail.com");
+    assert.equal(received.authPass, "app-pass-1234");
+    assert.ok(received.commands.includes("MAIL FROM:<sender@gmail.com>"));
+    assert.ok(received.commands.includes("RCPT TO:<receiver@example.com>"));
+    assert.ok(received.data.includes("From: Screen Inbox <sender@gmail.com>"));
+    assert.ok(fs.existsSync(res.emlPath));
+  } finally {
+    mockSmtp.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

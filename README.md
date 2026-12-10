@@ -19,8 +19,23 @@
 npm start
 ```
 - **Local Inbox & Triage UI:** `http://127.0.0.1:4780/` · **Demo Page:** `http://127.0.0.1:4780/demo`
-- When running, the extension can also auto-sync reports into `./outbox/<id>/` (`email-preview.html`, `email.eml`, PNGs, `report.json`).
-- To send real emails via Resend (zero extra npm packages):
+- Reports are persisted in a local **SQLite3 DB** (`./outbox/screen-inbox.db`, built-in `node:sqlite`) and exported to `./outbox/<id>/` (`email-preview.html`, `email.eml`, PNGs, `report.json`).
+- **Send real emails via Gmail SMTP (zero extra npm packages):**
+  1. Create a Google App Password at `https://myaccount.google.com/apppasswords` (requires 2-Step Verification).
+  2. Copy `.env.example` to `.env` and fill in your Gmail address and 16-character App Password:
+     ```bash
+     cp .env.example .env
+     ```
+     ```env
+     SMTP_HOST=smtp.gmail.com
+     SMTP_PORT=465
+     SMTP_USER=your-account@gmail.com
+     SMTP_PASS=abcd efgh ijkl mnop
+     SCREEN_INBOX_FROM=your-account@gmail.com
+     SCREEN_INBOX_TO=ux-team@example.com
+     ```
+  3. Start the server (`npm start`) — `.env` is auto-loaded and never committed (`.gitignore`).
+- **Or send via Resend HTTPS API:**
   ```bash
   RESEND_API_KEY=re_... SCREEN_INBOX_FROM="inbox@yourdomain.com" SCREEN_INBOX_TO="ux@yourdomain.com" npm start
   ```
