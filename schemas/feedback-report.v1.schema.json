@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/shaul1991/screen-inbox/schemas/feedback-report.v1.schema.json",
+  "title": "FeedbackReportV1",
+  "type": "object",
+  "required": ["schema_version", "id", "created_at", "source", "target", "screenshots", "feedback"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "id": { "type": "string", "minLength": 1 },
+    "created_at": { "type": "string", "format": "date-time" },
+    "source": {
+      "type": "object",
+      "required": ["type", "reporter_name", "tool"],
+      "properties": {
+        "type": { "enum": ["internal_human", "internal_ai"] },
+        "reporter_name": { "type": "string", "minLength": 1 },
+        "reporter_role": { "enum": ["pm", "ops", "exec", "design", "qa", "dev", "ai_bot", "other"] },
+        "tool": { "enum": ["chrome-extension", "mcp", "cli", "api"] }
+      },
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "required": ["url"],
+      "properties": {
+        "site_id": { "type": "string" },
+        "url": { "type": "string", "format": "uri" },
+        "page_title": { "type": "string" },
+        "viewport": {
+          "type": "object",
+          "properties": {
+            "width": { "type": "integer", "minimum": 1 },
+            "height": { "type": "integer", "minimum": 1 },
+            "device_pixel_ratio": { "type": "number", "minimum": 0.5 }
+          },
+          "additionalProperties": false
+        },
+        "user_agent": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "screenshots": {
+      "type": "object",
+      "required": ["annotated"],
+      "properties": {
+        "annotated": { "type": "string", "minLength": 1 },
+        "cropped": { "type": "string" },
+        "raw": { "type": "string" },
+        "annotations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["index", "x", "y", "note"],
+            "properties": {
+              "index": { "type": "integer", "minimum": 1 },
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "w": { "type": "number" },
+              "h": { "type": "number" },
+              "note": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "feedback": {
+      "type": "object",
+      "required": ["category", "title", "description"],
+      "properties": {
+        "category": { "enum": ["bug", "ui_ux", "feature", "a11y", "seo", "other"] },
+        "severity": { "enum": ["low", "medium", "high", "critical"] },
+        "title": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "technical_context": {
+      "type": "object",
+      "properties": {
+        "dom_selector": { "type": "string" },
+        "element_text": { "type": "string" },
+        "computed_style_hint": { "type": "object" },
+        "console_errors": { "type": "array", "items": { "type": "string" } },
+        "failed_requests": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}

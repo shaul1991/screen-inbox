@@ -1,0 +1,19 @@
+{
+  "default_sink": "email",
+  "sites": {
+    "staging.example.com": {
+      "site_id": "example-staging",
+      "sink": "email",
+      "template": "ux-visual-card-ko",
+      "to": ["product-ux@example.com"],
+      "cc_on_critical": ["eng-lead@example.com"],
+      "attach_ai_json": true
+    },
+    "shop.example.com": {
+      "site_id": "example-shop",
+      "sink": "github-issues",
+      "repo": "org/shop-web",
+      "labels": ["feedback", "triage:pending"]
+    }
+  }
+}
