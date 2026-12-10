@@ -104,6 +104,14 @@ test("MCP stdio server handles initialize, tools/list, submit_report, and get_ac
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "screen-inbox-mcp-"));
   const child = spawn(process.execPath, [path.resolve("bin/screen-inbox.mjs"), "mcp", "--outbox", tmpDir], {
     stdio: ["pipe", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      SCREEN_INBOX_NO_DOTENV: "1",
+      SMTP_HOST: "",
+      SMTP_USER: "",
+      SMTP_PASS: "",
+      RESEND_API_KEY: "",
+    },
   });
 
   const responses = [];

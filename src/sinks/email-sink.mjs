@@ -130,6 +130,7 @@ export class EmailSink {
     this.smtpHost = options.smtpHost ?? process.env.SMTP_HOST ?? "";
     this.smtpPort = Number(options.smtpPort ?? process.env.SMTP_PORT ?? 465);
     this.smtpSecure = options.smtpSecure ?? (this.smtpPort === 465);
+    this.smtpStarttls = options.smtpStarttls ?? (!this.smtpSecure && this.smtpPort === 587);
     this.smtpUser = options.smtpUser ?? process.env.SMTP_USER ?? "";
     this.smtpPass = options.smtpPass ?? process.env.SMTP_PASS ?? "";
     this.from = options.from || process.env.SCREEN_INBOX_FROM || this.smtpUser || "screen-inbox@localhost";
@@ -164,6 +165,7 @@ export class EmailSink {
         host: this.smtpHost,
         port: this.smtpPort,
         secure: this.smtpSecure,
+        starttls: this.smtpStarttls,
         user: this.smtpUser,
         pass: this.smtpPass,
         from: this.from,

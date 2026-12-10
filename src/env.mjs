@@ -6,6 +6,7 @@ import path from "node:path";
  * Does not override variables already set in process.env.
  */
 export function loadDotEnv(filePath = path.resolve(process.cwd(), ".env")) {
+  if (process.env.SCREEN_INBOX_NO_DOTENV === "1") return false;
   if (!fs.existsSync(filePath)) return false;
   const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
   for (const raw of lines) {

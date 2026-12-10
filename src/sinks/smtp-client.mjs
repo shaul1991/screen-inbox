@@ -7,13 +7,16 @@ function extractAddr(value) {
 }
 
 /**
- * Zero-dependency SMTPS client (implicit TLS on port 465 — ideal for Gmail App Password).
- * Also supports plain TCP (secure: false) for local mock testing.
+ * Zero-dependency SMTP client supporting:
+ * - Implicit TLS (SMTPS, port 465 — e.g. Gmail / Naver Works SSL)
+ * - Explicit TLS (STARTTLS, port 587 — e.g. Naver Works / Gmail / Office 365)
+ * - Plain TCP (secure: false, starttls: false — for local mock testing)
  */
 export function sendSmtpMail({
   host = "smtp.gmail.com",
   port = 465,
-  secure = true,
+  secure = port === 465,
+  starttls = !secure && port === 587,
   user,
   pass,
   from,
@@ -26,11 +29,10 @@ export function sendSmtpMail({
   if (!from || recipients.length === 0) throw new Error("SMTP from and to are required");
 
   return new Promise((resolve, reject) => {
-    const socket = secure
+    let socket = secure
       ? tls.connect({ host, port, servername: host })
       : net.connect({ host, port });
 
-    socket.setTimeout(timeoutMs);
     let settled = false;
     let buf = "";
     let pending = null;
@@ -66,12 +68,26 @@ export function sendSmtpMail({
       }
     };
 
-    socket.on("data", (chunk) => {
+    const onData = (chunk) => {
       buf += chunk.toString("utf8");
       flushBuffer();
-    });
-    socket.on("error", fail);
-    socket.on("timeout", () => fail(new Error("SMTP connection timed out")));
+    };
+    const onTimeout = () => fail(new Error("SMTP connection timed out"));
+
+    const attachSocket = (s) => {
+      s.setTimeout(timeoutMs);
+      s.on("data", onData);
+      s.on("error", fail);
+      s.on("timeout", onTimeout);
+    };
+
+    const detachSocket = (s) => {
+      s.off("data", onData);
+      s.off("error", fail);
+      s.off("timeout", onTimeout);
+    };
+
+    attachSocket(socket);
 
     const cmd = async (line, expectedCodes) => {
       socket.write(`${line}\r\n`);
@@ -82,12 +98,32 @@ export function sendSmtpMail({
       return reply;
     };
 
+    const upgradeToTls = () =>
+      new Promise((res, rej) => {
+        const plain = socket;
+        detachSocket(plain);
+        buf = "";
+        const tlsSock = tls.connect({ socket: plain, servername: host });
+        tlsSock.once("error", rej);
+        tlsSock.once("secureConnect", () => {
+          tlsSock.off("error", rej);
+          socket = tlsSock;
+          attachSocket(socket);
+          res();
+        });
+      });
+
     (async () => {
       try {
         const greeting = await readReply();
         if (greeting.code !== 220) throw new Error(`Unexpected SMTP greeting: ${greeting.text}`);
 
         await cmd("EHLO screen-inbox.local", [250]);
+        if (starttls) {
+          await cmd("STARTTLS", [220]);
+          await upgradeToTls();
+          await cmd("EHLO screen-inbox.local", [250]);
+        }
         await cmd("AUTH LOGIN", [334]);
         await cmd(Buffer.from(user, "utf8").toString("base64"), [334]);
         await cmd(Buffer.from(pass, "utf8").toString("base64"), [235]);

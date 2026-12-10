@@ -20,19 +20,20 @@ npm start
 ```
 - **Local Inbox & Triage UI:** `http://127.0.0.1:4780/` · **Demo Page:** `http://127.0.0.1:4780/demo`
 - Reports are persisted in a local **SQLite3 DB** (`./outbox/screen-inbox.db`, built-in `node:sqlite`) and exported to `./outbox/<id>/` (`email-preview.html`, `email.eml`, PNGs, `report.json`).
-- **Send real emails via Gmail SMTP (zero extra npm packages):**
-  1. Create a Google App Password at `https://myaccount.google.com/apppasswords` (requires 2-Step Verification).
-  2. Copy `.env.example` to `.env` and fill in your Gmail address and 16-character App Password:
+- **Send real emails via SMTP (Gmail port 465 implicit TLS or Naver Works / Office 365 port 587 STARTTLS — zero extra npm packages):**
+  1. Create an App Password (Gmail: `https://myaccount.google.com/apppasswords` · Naver Works: `https://common.worksmobile.com/security-settings/app-password`).
+  2. Copy `.env.example` to `.env` and fill in your SMTP host, port (`465` for implicit TLS or `587` for STARTTLS), account, and App Password:
      ```bash
      cp .env.example .env
      ```
      ```env
-     SMTP_HOST=smtp.gmail.com
-     SMTP_PORT=465
-     SMTP_USER=your-account@gmail.com
-     SMTP_PASS=abcd efgh ijkl mnop
-     SCREEN_INBOX_FROM=your-account@gmail.com
-     SCREEN_INBOX_TO=ux-team@example.com
+     # Gmail (465) or Naver Works (smtp.worksmobile.com / 587)
+     SMTP_HOST=smtp.worksmobile.com
+     SMTP_PORT=587
+     SMTP_USER=your-account@yourdomain.com
+     SMTP_PASS=your-app-password
+     SCREEN_INBOX_FROM=your-account@yourdomain.com
+     SCREEN_INBOX_TO=ux-team@yourdomain.com
      ```
   3. Start the server (`npm start`) — `.env` is auto-loaded and never committed (`.gitignore`).
 - **Or send via Resend HTTPS API:**
