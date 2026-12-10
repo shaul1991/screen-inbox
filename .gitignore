@@ -1,5 +1,6 @@
 node_modules/
 dist/
+outbox/
 .env
 .env.*
 !.env.example

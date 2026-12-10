@@ -1,0 +1,28 @@
+{
+  "name": "screen-inbox",
+  "version": "0.1.0",
+  "description": "Screenshot-first visual UI/UX feedback & bug intake for humans and AI agents — Email-first with pluggable sinks",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "screen-inbox": "./bin/screen-inbox.mjs"
+  },
+  "scripts": {
+    "start": "node ./bin/screen-inbox.mjs serve",
+    "mcp": "node ./bin/screen-inbox.mjs mcp",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "keywords": [
+    "visual-feedback",
+    "ui-ux",
+    "screenshot",
+    "bug-report",
+    "chrome-extension",
+    "mcp",
+    "email",
+    "ai-agents"
+  ]
+}

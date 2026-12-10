@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "screen-inbox — Screenshot UI/UX Feedback",
+  "version": "0.1.0",
+  "description": "Click any element to capture an annotated screenshot and send structured UI/UX feedback or bug reports to your local screen-inbox.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": [
+    "http://127.0.0.1:4780/*",
+    "http://localhost:4780/*"
+  ],
+  "action": {
+    "default_title": "screen-inbox: 요소 선택해 UI/UX 건의하기"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

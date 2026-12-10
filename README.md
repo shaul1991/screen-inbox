@@ -6,30 +6,49 @@
 
 ---
 
-## Why `screen-inbox`?
+## Localhost Quick Start (Zero Dependencies, Node.js 20+)
 
-1. **Screenshot-First:** UI/UX feedback starts with annotated screenshots (region highlight, numbered pins, cropped element), with URL, viewport, DOM selector, and console errors attached as supporting context.
-2. **Humans + AI Reporters, One Schema:** Non-developers report via a Chrome extension without touching code, while automated AI agents (`a11y-advisor`, `search-visibility`, E2E bots) submit findings using the exact same `FeedbackReport` JSON schema via CLI or MCP.
-3. **Zero-DB / Email-First, Pluggable Sinks:** Start immediately with Email (visual HTML report + inline screenshots + `report.json` attachment) without hosting a database. Swap or add per-site sinks (`sinks.config.json`) as teams grow.
-4. **Human Approval Gate Before Code Changes:** `screen-inbox` never edits production code automatically. Reviewers triage incoming reports and pass only **approved** `report.json` bundles to engineers or local coding agents (`claude`, `codex`, `agy`).
+### 1. Start the Local Intake Server & Inbox UI
+```bash
+npm start
+```
+- **Local Inbox & Triage UI:** `http://127.0.0.1:4780/`
+- **Interactive Demo Page:** `http://127.0.0.1:4780/demo`
+- By default, `EmailSink` saves an inline HTML preview (`email-preview.html`), `.eml`, annotated/cropped PNGs, and `report.json` in `./outbox/<id>/` with **zero setup**.
+- To send real emails via Resend (no extra npm packages):
+  ```bash
+  RESEND_API_KEY=re_... SCREEN_INBOX_FROM="inbox@yourdomain.com" SCREEN_INBOX_TO="ux@yourdomain.com" npm start
+  ```
+
+### 2. Load the Chrome Extension (`extension/`)
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Click **Load unpacked** and select this repository's `extension/` directory.
+3. Visit `http://127.0.0.1:4780/demo` (or any local/staging page), click the `screen-inbox` extension icon, click any UI element, write a short note, and submit.
+4. Review & approve reports in `http://127.0.0.1:4780/`, then copy the AI-ready prompt (with `report.json` + screenshot path) for `claude`, `codex`, or `agy`.
+
+### 3. Internal AI Reporter CLI & MCP
+```bash
+# Submit a report from an internal AI bot or script
+node bin/screen-inbox.mjs submit \
+  --url "http://127.0.0.1:4780/demo" \
+  --screenshot ./path/to/annotated.png \
+  --title "WCAG contrast issue on checkout button" \
+  --description "Contrast ratio below 4.5:1" \
+  --category a11y \
+  --reporter a11y-advisor
+
+# Run as a local stdio MCP server (submit_report, list_reports, get_accepted_reports)
+npm run mcp
+```
 
 ---
 
-## Architecture
+## Architecture & Schema
 
-See [docs/architecture.md](docs/architecture.md) for the full v1 architecture, security boundaries, and sink adapter contract.
-
+- **Architecture:** [docs/architecture.md](docs/architecture.md)
 - **Standard Schema:** [schemas/feedback-report.v1.schema.json](schemas/feedback-report.v1.schema.json)
-- **Sink Config Example:** [sinks.config.example.json](sinks.config.example.json)
-
----
-
-## Roadmap (v1)
-
-- [ ] `@screen-inbox/core`: `FeedbackReport v1` validator, screenshot annotation composer, `SinkAdapter` interface, `EmailSink`
-- [ ] `extension/`: Internal Chrome extension (capture tab, pin/box region, attach DOM & console context, submit)
-- [ ] `cli/` & `mcp/`: `submit_report` CLI/MCP for internal AI agents (`a11y-advisor`, `search-visibility`, QA bots)
-- [ ] `bridge/`: One-command handoff of approved `report.json` + screenshots to local `claude` / `codex` / `agy`
+- **Per-Site Sink Config Example:** [sinks.config.example.json](sinks.config.example.json)
+- **Run Tests:** `npm test` (`node --test`, zero external dependencies)
 
 ---
 
